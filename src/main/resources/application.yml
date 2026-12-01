@@ -1,0 +1,83 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Roteamento explícito (abaixo); o discovery locator automático fica desligado
+          discovery:
+            locator:
+              enabled: false
+          default-filters:
+            # Evita CORS duplicado se algum microsserviço também responder esses cabeçalhos
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: ${APP_ORIGIN:http://localhost:4200}
+                allowedMethods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+                allowedHeaders: Authorization,Content-Type,Origin
+                maxAge: 3600
+          # Os paths são repassados como chegam (ex.: /academic/catalog/courses -> academic-service).
+          # Se os serviços NÃO tiverem o prefixo no controller, adicione "StripPrefix=1" em filters.
+          # O nome após lb:// é o spring.application.name registrado no Eureka (maiúsculas/minúsculas tanto faz).
+          routes:
+            - id: auth
+              uri: lb://auth-service
+              predicates:
+                - Path=/auth/**
+            - id: academic
+              uri: lb://academic-service
+              predicates:
+                - Path=/academic/**
+            - id: people
+              uri: lb://people-service
+              predicates:
+                - Path=/people/**
+            - id: spaces
+              uri: lb://spaces-service
+              predicates:
+                - Path=/spaces/**
+            - id: scheduling
+              uri: lb://scheduling-service
+              predicates:
+                - Path=/scheduling/**
+            - id: requests
+              uri: lb://requests-service
+              predicates:
+                - Path=/requests/**
+            - id: audit
+              uri: lb://audit-service
+              predicates:
+                - Path=/audit/**
+            - id: reports
+              uri: lb://reports-service
+              predicates:
+                - Path=/reports/**
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+app:
+  jwt:
+    # Mesmo segredo que o auth-service usa para ASSINAR o token. Mínimo 32 caracteres. Em produção, só por variável de ambiente.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-32chars-min}
+    # Caminhos que não exigem token (padrões Ant)
+    # (/auth/me, /auth/logout etc. continuam exigindo token)
+    public-paths:
+      - /auth/login
+      - /actuator/health
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
