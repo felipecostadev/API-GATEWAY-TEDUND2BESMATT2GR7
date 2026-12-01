@@ -24,17 +24,6 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/**
- * Filtro inicial de JWT do gateway.
- *
- * - Rotas públicas (ex.: /auth/**) passam sem token.
- * - Demais rotas exigem "Authorization: Bearer <jwt>" assinado com HS256.
- * - Cabeçalhos X-User-* vindos do cliente são sempre removidos (anti-spoofing) e, quando
- *   o token é válido, recriados a partir das claims para os microsserviços consumirem.
- *
- * Claims esperadas no token (o auth-service deve emiti-las):
- *   sub (e-mail), roles (lista: ADMIN/TEACHER/STUDENT), uid, centerId, teacherId, studentId (opcionais)
- */
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
@@ -65,7 +54,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         ServerHttpRequest request = exchange.getRequest();
 
-        // Pré-flight CORS nunca leva token
         if (request.getMethod() == HttpMethod.OPTIONS) {
             return chain.filter(exchange);
         }
@@ -96,7 +84,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return publicPaths.stream().anyMatch(p -> matcher.match(p.trim(), path));
     }
 
-    /** Remove cabeçalhos X-User-* do cliente e, se houver claims, injeta os confiáveis. */
     private ServerWebExchange withHeaders(ServerWebExchange exchange, Claims claims) {
         ServerHttpRequest mutated = exchange.getRequest().mutate().headers(h -> {
             TRUSTED_HEADERS.forEach(h::remove);
@@ -129,7 +116,6 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         return response.writeWith(Mono.just(buffer));
     }
 
-    /** Roda antes dos filtros de roteamento. */
     @Override
     public int getOrder() {
         return -100;
